@@ -3,29 +3,93 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
 import Stripe from "stripe";
+import helmet from "helmet";
+import { GoogleGenAI } from "@google/genai";
+import "dotenv/config";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+interface EnvConfig {
+  STRIPE_SECRET_KEY: string;
+  GEMINI_API_KEY: string;
+  NODE_ENV: string;
+  PORT: string;
+}
+
+function validateEnvironment(): EnvConfig {
+  const required: (keyof EnvConfig)[] = ["STRIPE_SECRET_KEY", "GEMINI_API_KEY"];
+  const missing: string[] = [];
+  
+  for (const key of required) {
+    if (!process.env[key]) {
+      missing.push(key);
+    }
+  }
+  
+  if (missing.length > 0) {
+    console.warn(`[Config] Missing environment variables: ${missing.join(", ")}`);
+    console.warn("[Config] Using placeholder values for development");
+  }
+  
+  return {
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "",
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+    NODE_ENV: process.env.NODE_ENV || "development",
+    PORT: process.env.PORT || "3000",
+  };
+}
+
+const config = validateEnvironment();
+
 let stripeClient: Stripe | null = null;
+let genAI: GoogleGenAI | null = null;
 
 function getStripe(): Stripe {
   if (!stripeClient) {
-    const key = process.env.STRIPE_SECRET_KEY || "sk_test_mock_key";
-    stripeClient = new Stripe(key);
+    if (!config.STRIPE_SECRET_KEY) {
+      throw new Error("STRIPE_SECRET_KEY is not configured. Please set it in your environment variables.");
+    }
+    stripeClient = new Stripe(config.STRIPE_SECRET_KEY);
   }
   return stripeClient;
+}
+
+function getGenAI(): GoogleGenAI {
+  if (!genAI) {
+    if (!config.GEMINI_API_KEY) {
+      throw new Error("GEMINI_API_KEY is not configured. Please set it in your environment variables.");
+    }
+    genAI = new GoogleGenAI({ apiKey: config.GEMINI_API_KEY });
+  }
+  return genAI;
 }
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Security headers with Helmet
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "https://js.stripe.com"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:", "https:", "blob:"],
+        connectSrc: ["'self'", "https://api.stripe.com", "https://generativelanguage.googleapis.com"],
+        frameSrc: ["'self'", "https://js.stripe.com"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  }));
+
   app.use(express.json());
 
   // API routes
   app.get("/api/health", (req, res) => {
-    res.json({ status: "ok" });
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
   // Stripe Connect Mock Endpoints
@@ -81,14 +145,29 @@ async function startServer() {
       braiderStripeAccountId,
       feeTier = 0.15, // Default 15%
       isDeposit = false,
-      depositAmount = 0
+      depositAmount = 0,
+      customerId,
+      metadata = {}
     } = req.body;
     
     try {
+      // Validate required fields
+      if (!items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required and must not be empty" });
+      }
+      
+      if (!successUrl || !cancelUrl) {
+        return res.status(400).json({ error: "Success and cancel URLs are required" });
+      }
+      
       const stripe = getStripe();
       
       // Calculate total booking value for fee calculation
       const totalBookingValue = items.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0);
+      
+      if (totalBookingValue <= 0) {
+        return res.status(400).json({ error: "Total booking value must be greater than 0" });
+      }
       
       // Calculate application fee (Platform takes X%)
       // Example: $100 booking * 0.15 = $15.00 fee
@@ -104,41 +183,55 @@ async function startServer() {
           currency: 'usd',
           product_data: {
             name: item.name + (isDeposit ? " (Deposit)" : ""),
-            description: item.description,
+            description: item.description || "",
           },
           unit_amount: isDeposit 
-            ? Math.round((depositAmount / items.length) * 100) // Distribute deposit across items for line item clarity
+            ? Math.round((depositAmount / items.length) * 100)
             : Math.round(item.price * 100),
         },
         quantity: item.quantity,
       }));
 
       console.log(`[Stripe] Creating checkout session`);
-      console.log(`- Total Value: $${totalBookingValue}`);
-      console.log(`- Charging Now: $${amountToCharge}`);
-      console.log(`- Platform Fee (${feeTier * 100}%): $${applicationFeeAmount / 100}`);
+      console.log(`- Total Value: ${totalBookingValue}`);
+      console.log(`- Charging Now: ${amountToCharge}`);
+      console.log(`- Platform Fee (${feeTier * 100}%): ${applicationFeeAmount / 100}`);
       console.log(`- Destination: ${braiderStripeAccountId || "Platform (Default)"}`);
 
-      // In a real implementation:
-      /*
+      // Build payment intent data with optional Connect transfer
+      const paymentIntentData: any = {
+        metadata: {
+          ...metadata,
+          customerId: customerId || "",
+          isDeposit: isDeposit.toString(),
+        },
+      };
+      
+      // Add Connect transfer data if braider has a Stripe account
+      if (braiderStripeAccountId) {
+        paymentIntentData.application_fee_amount = applicationFeeAmount;
+        paymentIntentData.transfer_data = {
+          destination: braiderStripeAccountId,
+        };
+      }
+
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ['card'],
         line_items: lineItems,
         mode: 'payment',
         success_url: successUrl,
         cancel_url: cancelUrl,
-        payment_intent_data: {
-          application_fee_amount: applicationFeeAmount,
-          transfer_data: {
-            destination: braiderStripeAccountId,
-          },
+        ...(braiderStripeAccountId ? { payment_intent_data: paymentIntentData } : {}),
+        metadata: {
+          ...metadata,
+          customerId: customerId || "",
+          isDeposit: isDeposit.toString(),
         },
       });
-      */
       
       res.json({ 
-        id: "cs_test_" + Math.random().toString(36).substr(2, 9),
-        url: successUrl,
+        id: session.id,
+        url: session.url,
         calculation: {
           totalValue: totalBookingValue,
           chargeAmount: amountToCharge,
@@ -146,9 +239,13 @@ async function startServer() {
           braiderEarnings: (amountToCharge - (applicationFeeAmount / 100))
         }
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Checkout error:", error);
-      res.status(500).json({ error: "Failed to create checkout session" });
+      const statusCode = error.statusCode || 500;
+      res.status(statusCode).json({ 
+        error: error.message || "Failed to create checkout session",
+        type: error.type || "stripe_error"
+      });
     }
   });
 
@@ -198,6 +295,61 @@ async function startServer() {
         result: `Successfully executed ${action} for BraidBoss fleet.`
       }
     });
+  });
+
+  // Gemini AI Chat Proxy Endpoint
+  app.post("/api/chat", async (req, res) => {
+    const { message, history = [], systemPrompt } = req.body;
+    
+    if (!message || typeof message !== "string") {
+      return res.status(400).json({ error: "Message is required and must be a string" });
+    }
+    
+    try {
+      const ai = getGenAI();
+      
+      // Build conversation context from history
+      let contents: any[] = history.map((msg: { role: string; text: string }) => ({
+        role: msg.role === "user" ? "user" : "model",
+        parts: [{ text: msg.text }]
+      }));
+      
+      // Add current message
+      contents.push({
+        role: "user",
+        parts: [{ text: message }]
+      });
+      
+      const result = await ai.models.generateContent({
+        model: "gemini-2.0-flash",
+        contents,
+        config: {
+          systemInstruction: systemPrompt || "You are BraidBoss AI assistant, helping hair braiders with their business questions. Be helpful, professional, and culturally aware."
+        }
+      });
+      
+      const text = result.text || "";
+      
+      res.json({ 
+        response: text,
+        timestamp: new Date().toISOString()
+      });
+    } catch (error: any) {
+      console.error("Gemini AI error:", error);
+      
+      // Handle specific Gemini API errors
+      if (error.message?.includes("quota")) {
+        return res.status(429).json({ 
+          error: "AI quota exceeded. Please try again later.",
+          type: "quota_exceeded"
+        });
+      }
+      
+      res.status(500).json({ 
+        error: error.message || "Failed to generate AI response",
+        type: "ai_error"
+      });
+    }
   });
 
   // Vite middleware for development
