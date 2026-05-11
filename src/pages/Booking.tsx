@@ -50,6 +50,49 @@ export default function Booking() {
     
     setBookingLoading(true);
     try {
+      const items = [{
+        name: service.name,
+        price: service.price,
+        quantity: 1,
+        description: `Braiding service with ${braider.displayName} on ${format(selectedDate, "yyyy-MM-dd")} at ${selectedTime}`
+      }];
+      
+      const baseUrl = window.location.origin;
+      const response = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items,
+          successUrl: `${baseUrl}/booking-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${baseUrl}/booking/${braiderId}/${serviceId}`,
+          braiderStripeAccountId: braider.stripeAccountId,
+          feeTier: braider.feeTier || 0.15,
+          isDeposit: true,
+          depositAmount,
+          customerId: auth.currentUser.uid,
+          metadata: {
+            braiderId: braider.uid,
+            serviceId: service.id,
+            date: format(selectedDate, "yyyy-MM-dd"),
+            time: selectedTime
+          }
+        })
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to create checkout session");
+      }
+      
+      const session = await response.json();
+      
+      // Redirect to Stripe Checkout
+      if (session.url) {
+        window.location.href = session.url;
+        return;
+      }
+      
+      // Fallback: Create booking record and show success
       const bookingData: Omit<BookingType, "id"> = {
         customerId: auth.currentUser.uid,
         braiderId: braider.uid,
@@ -62,12 +105,12 @@ export default function Booking() {
         createdAt: new Date().toISOString(),
       };
 
-      const docRef = await addDoc(collection(db, "bookings"), bookingData);
+      await addDoc(collection(db, "bookings"), bookingData);
       setStep(3);
       toast.success("Booking confirmed!");
     } catch (error) {
       console.error("Booking error:", error);
-      toast.error("Failed to complete booking");
+      toast.error(error instanceof Error ? error.message : "Failed to complete booking");
     } finally {
       setBookingLoading(false);
     }

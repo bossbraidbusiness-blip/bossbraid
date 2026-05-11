@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useNavigate } from 'react-router-dom';
 import { 
   ShoppingBag, 
   Trash2, 
@@ -20,6 +21,7 @@ import { auth } from '../firebase';
 import { toast } from 'sonner';
 
 export default function Cart() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -86,16 +88,64 @@ export default function Cart() {
     }
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (!auth.currentUser) {
       toast.error("Please sign in to checkout");
       return;
     }
+    
+    if (items.length === 0) {
+      toast.error("Your cart is empty");
+      return;
+    }
+    
     setIsCheckingOut(true);
-    // Simulate API call
-    setTimeout(() => {
-      window.location.href = '/checkout-success';
-    }, 2000);
+    
+    try {
+      const cartItems = items.map(item => ({
+        name: item.product?.name || "Product",
+        price: item.product?.price || 0,
+        quantity: item.quantity,
+        description: `${item.product?.brand || ""} - ${item.product?.category || "Supplies"}`
+      }));
+      
+      const baseUrl = window.location.origin;
+      const response = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: cartItems,
+          successUrl: `${baseUrl}/checkout-success`,
+          cancelUrl: `${baseUrl}/cart`,
+          customerId: auth.currentUser.uid,
+          metadata: {
+            type: "product_purchase",
+            itemCount: items.length
+          }
+        })
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to create checkout session");
+      }
+      
+      const session = await response.json();
+      
+      // Redirect to Stripe Checkout
+      if (session.url) {
+        window.location.href = session.url;
+        return;
+      }
+      
+      // Fallback
+      toast.success("Order placed successfully!");
+      navigate("/checkout-success");
+    } catch (error) {
+      console.error("Checkout error:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to process checkout");
+      setIsCheckingOut(false);
+    }
   };
 
   if (isLoading) {
