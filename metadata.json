@@ -1,0 +1,7 @@
+{
+  "name": "BraidBoss",
+  "description": "The ultimate braiding marketplace and beauty ecosystem. Book top braiders, shop for supplies, and stay ahead of trends with the custom Braid Boss OS.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "ops@hacktheconcretejungle.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['customer', 'braider', 'admin'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /braiders/{userId} {
+      allow read: if true; // Publicly viewable profiles
+      allow write: if isOwner(userId) || isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (
+        request.auth.uid == resource.data.customerId || 
+        request.auth.uid == resource.data.braiderId || 
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.customerId;
+      allow update: if isAuthenticated() && (
+        request.auth.uid == resource.data.customerId || 
+        request.auth.uid == resource.data.braiderId || 
+        isAdmin()
+      );
+    }
+
+    match /chats/{messageId} {
+      allow read: if isAuthenticated(); // Simplified for prototype, should be scoped to booking
+      allow create: if isAuthenticated();
+    }
+
+    match /tutorials/{tutorialId} {
+      allow read: if true; // Publicly viewable tutorials
+      allow create: if isAuthenticated() && 
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'braider';
+      allow update, delete: if isAuthenticated() && 
+                              (request.auth.uid == resource.data.braiderId || isAdmin());
+    }
+
+    match /tax_logs/{logId} {
+      allow read, write: if isAuthenticated() && 
+                           (request.auth.uid == resource.data.braiderId || 
+                            request.auth.uid == request.resource.data.braiderId ||
+                            isAdmin());
+    }
+
+    match /products/{productId} {
+      allow read: if true; // Publicly viewable products
+      allow write: if isAdmin(); // Only admins can manage products
+    }
+
+    match /carts/{userId} {
+      allow read, write: if isOwner(userId) || isAdmin();
+    }
+
+    match /service_products/{mappingId} {
+      allow read: if true;
+      allow write: if isAuthenticated() && 
+                      (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'braider' || isAdmin());
+    }
+
+    match /favorites/{userId} {
+      allow read, write: if isOwner(userId) || isAdmin();
+    }
+  }
+}

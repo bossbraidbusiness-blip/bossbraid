@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-midnight: #050505;
+  --color-deep-navy: #0B1020;
+  --color-electric-violet: #7C5CFF;
+  --color-equity-orange: #FF8A3D;
+  --color-gold-accent: #C99A2E;
+  --color-glow-lavender: #B7A9FF;
+  --color-ice-white: #F5F7FA;
+  
+  --color-liquid-glass: rgba(255, 255, 255, 0.03);
+  --color-liquid-border: rgba(255, 255, 255, 0.08);
+  
+  --background-image-cinematic: radial-gradient(circle at 50% 0%, #0B1020 0%, #050505 100%);
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  animation: marquee 30s linear infinite;
+}
+
+:root {
+  --bg: #050505;
+  --glass: rgba(255, 255, 255, 0.03);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --accent-purple: #7C5CFF;
+  --accent-orange: #FF8A3D;
+  --accent-gold: #C99A2E;
+  --accent-lavender: #B7A9FF;
+}
+
+body {
+  background-color: var(--bg);
+  background-image: var(--background-image-cinematic);
+  color: #F5F7FA;
+  min-height: 100vh;
+  font-family: 'Inter', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.glass-card {
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: 32px;
+}
+
+.liquid-gradient {
+  background: linear-gradient(135deg, var(--accent-purple), #4a1d96);
+  box-shadow: 0 8px 32px rgba(124, 92, 255, 0.2);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
