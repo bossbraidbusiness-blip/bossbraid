@@ -1,0 +1,150 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  BRAIDER
+  SELLER
+  RUNNER
+  ADMIN
+}
+
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  password_hash     String
+  role              Role     @default(CLIENT)
+  profile_image     String?
+  stripe_account_id String?
+  created_at        DateTime @default(now())
+  profile           Profile?
+  services          Service[]
+  appointments      Appointment[] @relation("ClientAppointments")
+  braiderAppointments Appointment[] @relation("BraiderAppointments")
+  products          Product[]
+  orders            Order[]
+  deliveries        Delivery[]
+}
+
+model Profile {
+  id            String  @id @default(uuid())
+  user_id       String  @unique
+  user          User    @relation(fields: [user_id], references: [id])
+  bio           String?
+  location_lat  Decimal?
+  location_lng  Decimal?
+  business_name String?
+  rating        Decimal? @default(0)
+}
+
+model Service {
+  id               String   @id @default(uuid())
+  braider_id       String
+  braider          User     @relation(fields: [braider_id], references: [id])
+  name             String
+  description      String?
+  price            Decimal
+  deposit_amount   Decimal
+  duration_minutes Int
+  appointments     Appointment[]
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Appointment {
+  id                      String            @id @default(uuid())
+  client_id               String
+  client                  User              @relation("ClientAppointments", fields: [client_id], references: [id])
+  braider_id              String
+  braider                 User              @relation("BraiderAppointments", fields: [braider_id], references: [id])
+  service_id              String
+  service                 Service           @relation(fields: [service_id], references: [id])
+  start_time              DateTime
+  status                  AppointmentStatus @default(PENDING)
+  total_price             Decimal
+  deposit_paid            Boolean           @default(false)
+  stripe_payment_intent_id String?
+}
+
+enum ProductCategory {
+  HAIR
+  ACCESSORIES
+  FASHION
+}
+
+model Product {
+  id             String          @id @default(uuid())
+  seller_id      String
+  seller         User            @relation(fields: [seller_id], references: [id])
+  name           String
+  description    String?
+  price          Decimal
+  stock_quantity Int
+  category       ProductCategory
+  order_items    OrderItem[]
+}
+
+enum OrderStatus {
+  PLACED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum DeliveryType {
+  PICKUP
+  LOCAL_DELIVERY
+}
+
+model Order {
+  id             String      @id @default(uuid())
+  client_id      String
+  client         User        @relation(fields: [client_id], references: [id])
+  total_amount   Decimal
+  status         OrderStatus @default(PLACED)
+  delivery_type  DeliveryType @default(LOCAL_DELIVERY)
+  order_items    OrderItem[]
+  deliveries     Delivery[]
+}
+
+model OrderItem {
+  id                String  @id @default(uuid())
+  order_id          String
+  order             Order   @relation(fields: [order_id], references: [id])
+  product_id        String
+  product           Product @relation(fields: [product_id], references: [id])
+  quantity          Int
+  price_at_purchase Decimal
+}
+
+enum DeliveryStatus {
+  PENDING
+  ASSIGNED
+  PICKED_UP
+  DELIVERED
+}
+
+model Delivery {
+  id               String         @id @default(uuid())
+  order_id         String
+  order            Order          @relation(fields: [order_id], references: [id])
+  runner_id        String?
+  runner           User?          @relation(fields: [runner_id], references: [id])
+  status           DeliveryStatus @default(PENDING)
+  pickup_location  String
+  dropoff_location String
+}
