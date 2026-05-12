@@ -1,19 +1,42 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&family=Space+Grotesk:wght@600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --color-midnight: #050505;
-  --color-deep-navy: #0B1020;
-  --color-electric-violet: #7C5CFF;
-  --color-equity-orange: #FF8A3D;
-  --color-gold-accent: #C99A2E;
+  /* BraidBoss Design System Colors (Editorial Spectrum) */
+  --color-noir: #000000;
+  --color-paper: #FFFFFF;
+  --color-onyx: #121212;
+  --color-deep-space-navy: #05070A;
+  --color-electric-violet: #8B5CF6;
+  --color-equity-orange: #F97316;
+  --color-gold-ownership: #D4AF37;
+  --color-bone: #F9F9F9;
+  --color-steel-grey: #71717A;
+
+  /* Backward Compatibility Aliases for existing components */
+  --color-midnight: var(--color-noir);
+  --color-deep-navy: var(--color-deep-space-navy);
+  --color-ice-white: var(--color-bone);
+  --color-gold-accent: var(--color-gold-ownership);
   --color-glow-lavender: #B7A9FF;
-  --color-ice-white: #F5F7FA;
   
   --color-liquid-glass: rgba(255, 255, 255, 0.03);
-  --color-liquid-border: rgba(255, 255, 255, 0.08);
-  
-  --background-image-cinematic: radial-gradient(circle at 50% 0%, #0B1020 0%, #050505 100%);
+  --color-liquid-border: rgba(255, 255, 255, 0.1);
+
+  /* Typography Families */
+  --font-serif: "Playfair Display", serif;
+  --font-sans: "Inter", sans-serif;
   --font-display: "Space Grotesk", sans-serif;
+
+  /* Editorial Spacing System (Base-8) */
+  --spacing-micro: 4px;
+  --spacing-base: 8px;
+  --spacing-section: 64px;
+  --spacing-gutter: 16px;
+  --spacing-edge: 32px;
+
+  /* Motion Design */
+  --ease-luxury: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes marquee {
@@ -26,34 +49,131 @@
 }
 
 :root {
-  --bg: #050505;
-  --glass: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --accent-purple: #7C5CFF;
-  --accent-orange: #FF8A3D;
-  --accent-gold: #C99A2E;
-  --accent-lavender: #B7A9FF;
+  --bg: var(--color-noir);
+  --glass: var(--color-liquid-glass);
+  --glass-border: var(--color-liquid-border);
+  --accent-purple: var(--color-electric-violet);
+  --accent-orange: var(--color-equity-orange);
+  --accent-gold: var(--color-gold-ownership);
 }
 
 body {
   background-color: var(--bg);
-  background-image: var(--background-image-cinematic);
-  color: #F5F7FA;
+  background-image: radial-gradient(circle at 50% 0%, var(--color-deep-space-navy) 0%, var(--color-noir) 100%);
+  color: var(--color-paper);
   min-height: 100vh;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-sans);
   letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Luxury Editorial Typography Utilities */
+
+.text-display-xl {
+  font-family: var(--font-serif);
+  font-size: clamp(4rem, 18vw, 7.5rem);
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+
+.text-h1 {
+  font-family: var(--font-display);
+  font-size: 4.5rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.text-h2 {
+  font-family: var(--font-serif);
+  font-size: 3rem;
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.text-h3 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.text-body-large {
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.text-label {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+/* Component Base Styles & Effects */
+
+.btn-primary {
+  @apply bg-noir text-paper px-8 py-4 uppercase text-[12px] font-black tracking-[0.3em] transition-all duration-500 ease-luxury;
+  border-radius: 0;
+}
+
+.btn-primary:hover {
+  @apply bg-gold-ownership text-noir;
+}
+
+.btn-secondary {
+  @apply bg-transparent text-paper border border-paper px-8 py-4 uppercase text-[12px] font-black tracking-[0.3em] transition-all duration-500 ease-luxury;
+  border-radius: 0;
+}
+
+.btn-secondary:hover {
+  @apply bg-paper text-noir;
 }
 
 .glass-card {
   background: var(--glass);
   backdrop-filter: blur(20px);
   border: 1px solid var(--glass-border);
-  border-radius: 32px;
 }
 
 .liquid-gradient {
   background: linear-gradient(135deg, var(--accent-purple), #4a1d96);
-  box-shadow: 0 8px 32px rgba(124, 92, 255, 0.2);
+  box-shadow: 0 8px 32px rgba(139, 92, 246, 0.2);
+}
+
+.editorial-grid {
+  display: grid;
+  column-gap: var(--spacing-gutter);
+  padding-left: var(--spacing-edge);
+  padding-right: var(--spacing-edge);
+}
+
+.input-underline {
+  @apply bg-transparent border-b border-paper/30 text-paper py-2 outline-none transition-all duration-300 font-sans;
+  border-radius: 0;
+}
+
+.input-underline:focus {
+  @apply border-gold-ownership;
+}
+
+.grayscale-interaction {
+  filter: grayscale(100%);
+  transition: filter 0.5s var(--ease-luxury);
+}
+
+.grayscale-interaction:hover {
+  filter: grayscale(0%);
 }
 
 .font-display {
